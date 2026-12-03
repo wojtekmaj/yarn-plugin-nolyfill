@@ -38,7 +38,8 @@
   },
   "resolutions": {
     "cross-spawn@7.0.3": "^7.0.3",
-    "tar@^6.0.5": "^7.5.6"
+    "tar@^6.0.5": "8.1.0",
+    "@yarnpkg/core@npm:^4.0.0": "patch:@yarnpkg/core@npm%3A4.0.0#~/.yarn/patches/@yarnpkg-core-npm-4.0.0-698b11af89.patch"
   },
   "publishConfig": {
     "access": "public",

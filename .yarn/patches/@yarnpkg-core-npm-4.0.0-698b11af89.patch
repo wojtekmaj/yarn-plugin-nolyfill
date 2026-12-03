@@ -1,0 +1,80 @@
+diff --git a/lib/tgzUtils.js b/lib/tgzUtils.js
+index 502f267caf51e2a71c92f6153ed51b63117146c2..86cd5b1316a49275456a883ce0e3e92df4e55811 100644
+--- a/lib/tgzUtils.js
++++ b/lib/tgzUtils.js
+@@ -6,16 +6,16 @@ const core_1 = require("@yarnpkg/core");
+ const fslib_1 = require("@yarnpkg/fslib");
+ const libzip_1 = require("@yarnpkg/libzip");
+ const stream_1 = require("stream");
+-const tar_1 = tslib_1.__importDefault(require("tar"));
++const tar_1 = require("tar");
+ const TaskPool_1 = require("./TaskPool");
+ const miscUtils = tslib_1.__importStar(require("./miscUtils"));
+-const worker_zip_1 = require("./worker-zip");
++const zipWorker = `require(${JSON.stringify(require.resolve("./worker-zip/Worker"))})`;
+ function createTaskPool(poolMode, poolSize) {
+     switch (poolMode) {
+         case `async`:
+             return new TaskPool_1.AsyncPool(convertToZipWorker, { poolSize });
+         case `workers`:
+-            return new TaskPool_1.WorkerPool((0, worker_zip_1.getContent)(), { poolSize });
++            return new TaskPool_1.WorkerPool(zipWorker, { poolSize });
+         default: {
+             throw new Error(`Assertion failed: Unknown value ${poolMode} for taskPoolMode`);
+         }
+@@ -39,7 +39,7 @@ function getTaskPoolForConfiguration(configuration) {
+             case `async`:
+                 return new TaskPool_1.AsyncPool(convertToZipWorker, { poolSize });
+             case `workers`:
+-                return new TaskPool_1.WorkerPool((0, worker_zip_1.getContent)(), { poolSize });
++                return new TaskPool_1.WorkerPool(zipWorker, { poolSize });
+             default: {
+                 throw new Error(`Assertion failed: Unknown value ${poolMode} for taskPoolMode`);
+             }
+@@ -87,28 +87,6 @@ async function convertToZip(tgz, opts = {}) {
+     return new libzip_1.ZipFS(tmpFile, { level: opts.compressionLevel });
+ }
+ exports.convertToZip = convertToZip;
+-async function* parseTar(tgz) {
+-    // @ts-expect-error - Types are wrong about what this function returns
+-    const parser = new tar_1.default.Parse();
+-    const passthrough = new stream_1.PassThrough({ objectMode: true, autoDestroy: true, emitClose: true });
+-    parser.on(`entry`, (entry) => {
+-        passthrough.write(entry);
+-    });
+-    parser.on(`error`, error => {
+-        passthrough.destroy(error);
+-    });
+-    parser.on(`close`, () => {
+-        if (!passthrough.destroyed) {
+-            passthrough.end();
+-        }
+-    });
+-    parser.end(tgz);
+-    for await (const entry of passthrough) {
+-        const it = entry;
+-        yield it;
+-        it.resume();
+-    }
+-}
+ async function extractArchiveTo(tgz, targetFs, { stripComponents = 0, prefixPath = fslib_1.PortablePath.dot } = {}) {
+     function ignore(entry) {
+         // Disallow absolute paths; might be malicious (ex: /etc/passwd)
+@@ -122,7 +100,7 @@ async function extractArchiveTo(tgz, targetFs, { stripComponents = 0, prefixPath
+             return true;
+         return false;
+     }
+-    for await (const entry of parseTar(tgz)) {
++    for await (const entry of (0, tar_1.entries)(tgz)) {
+         if (ignore(entry))
+             continue;
+         const parts = fslib_1.ppath.normalize(fslib_1.npath.toPortablePath(entry.path)).replace(/\/$/, ``).split(/\//g);
+@@ -146,7 +124,7 @@ async function extractArchiveTo(tgz, targetFs, { stripComponents = 0, prefixPath
+             case `File`:
+                 {
+                     targetFs.mkdirpSync(fslib_1.ppath.dirname(mappedPath), { chmod: 0o755, utimes: [fslib_1.constants.SAFE_TIME, fslib_1.constants.SAFE_TIME] });
+-                    targetFs.writeFileSync(mappedPath, await miscUtils.bufferStream(entry), { mode });
++                    targetFs.writeFileSync(mappedPath, await miscUtils.bufferStream(stream_1.Readable.fromWeb(entry.body)), { mode });
+                     targetFs.utimesSync(mappedPath, fslib_1.constants.SAFE_TIME, fslib_1.constants.SAFE_TIME);
+                 }
+                 break;
